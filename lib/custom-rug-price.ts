@@ -5,20 +5,30 @@ export const CUSTOM_RUG_MIN_DIMENSION_CM = 20;
 export const CUSTOM_RUG_MAX_DIMENSION_CM = 300;
 export const MIN_CUSTOM_RUG_BASE_PRICE_CENTS = 0;
 export const MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM = 1;
+export const DEFAULT_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2 = 100000;
+export const DEFAULT_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS = 0;
+export const MIN_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2 = 1;
+export const MIN_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS = 0;
 
 export type CustomRugPricing = {
   basePriceCents: number;
   rateCentsPerHeightCm: number;
+  largeAreaThresholdCm2: number;
+  largeAreaSurchargeCents: number;
 };
 
 export const DEFAULT_CUSTOM_RUG_PRICING: CustomRugPricing = {
   basePriceCents: DEFAULT_CUSTOM_RUG_BASE_PRICE_CENTS,
   rateCentsPerHeightCm: DEFAULT_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM,
+  largeAreaThresholdCm2: DEFAULT_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2,
+  largeAreaSurchargeCents: DEFAULT_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS,
 };
 
 export function normalizeCustomRugPricing(
   basePriceCents: unknown,
   rateCentsPerHeightCm: unknown,
+  largeAreaThresholdCm2: unknown,
+  largeAreaSurchargeCents: unknown,
 ): CustomRugPricing {
   const base =
     basePriceCents == null
@@ -32,12 +42,33 @@ export function normalizeCustomRugPricing(
       : typeof rateCentsPerHeightCm === "number"
         ? rateCentsPerHeightCm
         : Number(rateCentsPerHeightCm);
+  const threshold =
+    largeAreaThresholdCm2 == null
+      ? Number.NaN
+      : typeof largeAreaThresholdCm2 === "number"
+        ? largeAreaThresholdCm2
+        : Number(largeAreaThresholdCm2);
+  const surcharge =
+    largeAreaSurchargeCents == null
+      ? Number.NaN
+      : typeof largeAreaSurchargeCents === "number"
+        ? largeAreaSurchargeCents
+        : Number(largeAreaSurchargeCents);
 
   return Number.isInteger(base) &&
     base >= MIN_CUSTOM_RUG_BASE_PRICE_CENTS &&
     Number.isInteger(rate) &&
-    rate >= MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM
-    ? { basePriceCents: base, rateCentsPerHeightCm: rate }
+    rate >= MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM &&
+    Number.isInteger(threshold) &&
+    threshold >= MIN_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2 &&
+    Number.isInteger(surcharge) &&
+    surcharge >= MIN_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS
+    ? {
+        basePriceCents: base,
+        rateCentsPerHeightCm: rate,
+        largeAreaThresholdCm2: threshold,
+        largeAreaSurchargeCents: surcharge,
+      }
     : DEFAULT_CUSTOM_RUG_PRICING;
 }
 
@@ -64,13 +95,18 @@ export function calculateCustomRugPriceCents(
     return null;
   }
 
+  const largeAreaSurcharge =
+    widthCm != null && widthCm * heightCm >= pricing.largeAreaThresholdCm2
+      ? pricing.largeAreaSurchargeCents
+      : 0;
   const rawPriceCents =
     pricing.basePriceCents +
     (widthCm == null
       ? heightCm * pricing.rateCentsPerHeightCm
       : (widthCm / CUSTOM_RUG_BASE_WIDTH_CM) *
         heightCm *
-        pricing.rateCentsPerHeightCm);
+        pricing.rateCentsPerHeightCm) +
+    largeAreaSurcharge;
 
   return Math.ceil(rawPriceCents / 1000) * 1000;
 }

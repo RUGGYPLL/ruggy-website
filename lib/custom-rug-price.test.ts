@@ -20,8 +20,29 @@ describe("calculateCustomRugPriceCents", () => {
       calculateCustomRugPriceCents(70, 200, {
         basePriceCents: 30000,
         rateCentsPerHeightCm: 600,
+        largeAreaThresholdCm2: 100000,
+        largeAreaSurchargeCents: 0,
       }),
     ).toBe(114000);
+  });
+
+  it("adds the configured surcharge at the large area threshold", () => {
+    expect(
+      calculateCustomRugPriceCents(100, 200, {
+        basePriceCents: 24900,
+        rateCentsPerHeightCm: 420,
+        largeAreaThresholdCm2: 20000,
+        largeAreaSurchargeCents: 30000,
+      }),
+    ).toBe(139000);
+    expect(
+      calculateCustomRugPriceCents(100, null, {
+        basePriceCents: 24900,
+        rateCentsPerHeightCm: 420,
+        largeAreaThresholdCm2: 20000,
+        largeAreaSurchargeCents: 30000,
+      }),
+    ).toBe(67000);
   });
 
   it("rejects dimensions outside the allowed range", () => {
@@ -32,9 +53,11 @@ describe("calculateCustomRugPriceCents", () => {
 
 describe("normalizeCustomRugPricing", () => {
   it("falls back to the defaults when a setting is invalid", () => {
-    expect(normalizeCustomRugPricing(30000, 0)).toEqual({
+    expect(normalizeCustomRugPricing(30000, 0, 20000, 30000)).toEqual({
       basePriceCents: 24900,
       rateCentsPerHeightCm: 420,
+      largeAreaThresholdCm2: 100000,
+      largeAreaSurchargeCents: 0,
     });
   });
 });

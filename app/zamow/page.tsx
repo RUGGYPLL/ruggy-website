@@ -64,7 +64,9 @@ export default async function ZamowPage() {
       .select("id, rug_type_id, storage_path, is_cover, display_order"),
     supabase
       .from("site_settings")
-      .select("custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm")
+      .select(
+        "custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm, custom_rug_large_area_threshold_cm2, custom_rug_large_area_surcharge_cents",
+      )
       .eq("id", "global")
       .maybeSingle(),
   ]);
@@ -72,6 +74,8 @@ export default async function ZamowPage() {
   const customRugPricing = normalizeCustomRugPricing(
     settingsRow?.custom_rug_base_price_cents,
     settingsRow?.custom_rug_rate_cents_per_height_cm,
+    settingsRow?.custom_rug_large_area_threshold_cm2,
+    settingsRow?.custom_rug_large_area_surcharge_cents,
   );
 
   const photosByTypeId = new Map<number, RugPhotoRow[]>();

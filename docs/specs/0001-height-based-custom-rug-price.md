@@ -6,7 +6,7 @@
 
 ## Summary
 
-Administrator będzie mógł zmieniać opłatę bazową oraz stawkę za wymiar własnego dywanu w panelu. Te same ustawienia będą używane na stronie wyboru, w formularzu klienta i podczas zapisu zgłoszenia przez serwer. Ograniczenia wymiarów, zaokrąglenie i przedział orientacyjnej ceny pozostaną stałymi zabezpieczeniami.
+Administrator będzie mógł zmieniać opłatę bazową, stawkę za wymiar, próg pola oraz stałą dopłatę za format wielkogabarytowy w panelu. Te same ustawienia będą używane na stronie wyboru, w formularzu klienta i podczas zapisu zgłoszenia przez serwer. Ograniczenia wymiarów, zaokrąglenie i przedział orientacyjnej ceny pozostaną stałymi zabezpieczeniami.
 
 ## Context
 
@@ -28,6 +28,8 @@ Wycena jest używana w kilku miejscach. Strona wyboru pokazuje cenę początkow�
 - **AC-5**: Minimalny i maksymalny wymiar pozostają odpowiednio 20 cm i 300 cm. Zmiana ustawień ceny nie zmienia tych ograniczeń.
 - **AC-6**: Istniejące zamówienia zachowują zapisane ceny. Zmiana ustawień wpływa wyłącznie na nowe wyceny.
 - **AC-7**: Gdy ustawienia są nieobecne albo nieprawidłowe, aplikacja używa wartości domyślnych 249 zł i 4,20 zł za centymetr zamiast przerywać wycenę.
+- **AC-8**: Panel administratora pozwala ustawić próg pola w m² oraz stałą dopłatę w zł dla dywanów, których pole jest równe progowi lub większe.
+- **AC-9**: Dopłata wielkogabarytowa jest doliczana tylko wtedy, gdy klient poda szerokość. Przy samym podaniu wysokości cena pozostaje bez tej dopłaty.
 
 ## Options considered
 
@@ -60,7 +62,7 @@ Utworzyć tabelę przeznaczoną wyłącznie na konfigurację wyceny własnych dy
 
 **Chosen option**: Option 1: Ustawienia w istniejącej tabeli `site_settings`.
 
-Opłata bazowa i stawka za wymiar będą przechowywane jako całkowite wartości w groszach w rekordzie `id = 'global'`. Panel pokaże je w złotych, z dokładnością do jednego grosza.
+Opłata bazowa, stawka, próg pola i dopłata będą przechowywane jako całkowite wartości w najmniejszych jednostkach w rekordzie `id = 'global'`. Panel pokaże kwoty w złotych, a próg w m², z dokładnością do dwóch miejsc po przecinku.
 
 ## Rationale
 
@@ -77,6 +79,8 @@ Istniejący rekord `site_settings`:
 | `id` | text | tak | Wartość `global`, klucz główny |
 | `custom_rug_base_price_cents` | integer | tak | Domyślnie `24900`, wartość nieujemna |
 | `custom_rug_rate_cents_per_height_cm` | integer | tak | Domyślnie `420`, wartość większa od zera |
+| `custom_rug_large_area_threshold_cm2` | integer | tak | Domyślnie `100000`, wartość większa od zera |
+| `custom_rug_large_area_surcharge_cents` | integer | tak | Domyślnie `0`, wartość nieujemna |
 
 Nie powstają nowe relacje ani rekordy. Migracja uzupełnia istniejący rekord dzięki wartościom domyślnym.
 
@@ -86,8 +90,8 @@ Nie powstają nowe relacje ani rekordy. Migracja uzupełnia istniejący rekord d
 
 | Endpoint | Method | Key inputs | Key outputs | Auth | Key errors |
 |---|---|---|---|---|---|
-| Server Action `updateCustomRugPricing` | action | `basePriceCents`, `rateCentsPerHeightCm` jako liczby całkowite | `success`, zapisane wartości | administrator | wygasła sesja, nieprawidłowe dane, błąd zapisu |
-| Public read from `site_settings` | select | `id = 'global'` | dwa pola ceny | publiczny odczyt tylko tych ustawień | brak danych lub błąd, użycie wartości domyślnych |
+| Server Action `updateCustomRugPricing` | action | cztery parametry ceny jako liczby całkowite | `success`, zapisane wartości | administrator | wygasła sesja, nieprawidłowe dane, błąd zapisu |
+| Public read from `site_settings` | select | `id = 'global'` | cztery pola ceny | publiczny odczyt tylko tych ustawień | brak danych lub błąd, użycie wartości domyślnych |
 | Server read during `createContactBooking` | select | `id = 'global'` | konfiguracja ceny | serwerowa ścieżka aplikacji | brak danych lub błąd, użycie wartości domyślnych |
 
 **Value sourcing**:
@@ -101,6 +105,8 @@ Nie powstają nowe relacje ani rekordy. Migracja uzupełnia istniejący rekord d
 | Każda wycena | ograniczenia wymiarów | stałe aplikacji `20` i `300` cm |
 | Każda wycena | zaokrąglenie | stały krok `1000` groszy |
 | Każda wycena | zakres dla klienta | stała proporcja `0.2` |
+| Każda wycena | pole dywanu | `widthCm * heightCm`, tylko gdy szerokość została podana |
+| Każda wycena | dopłata wielkogabarytowa | `custom_rug_large_area_surcharge_cents`, gdy pole jest równe lub większe od `custom_rug_large_area_threshold_cm2` |
 
 **Formula**:
 
@@ -109,7 +115,10 @@ base = basePriceCents
 areaPart = widthCm == null
   ? heightCm * rateCentsPerHeightCm
   : (widthCm / 100) * heightCm * rateCentsPerHeightCm
-price = ceil((base + areaPart) / 1000) * 1000
+largeSurcharge = widthCm != null && widthCm * heightCm >= largeAreaThresholdCm2
+  ? largeAreaSurchargeCents
+  : 0
+price = ceil((base + areaPart + largeSurcharge) / 1000) * 1000
 ```
 
 **Key invariants**:
@@ -118,6 +127,7 @@ price = ceil((base + areaPart) / 1000) * 1000
 - Wymiary wejściowe są całkowite i mieszczą się w zakresie 20 do 300 cm.
 - Szerokość pozostaje opcjonalna.
 - Przedział ±20% i zaokrąglenie do pełnych 10 zł nie są konfigurowane przez panel.
+- Próg pola i dopłata są przechowywane jako całkowite wartości, a dopłata jest naliczana najwyżej raz.
 - Cena zapisuje się przy utworzeniu zgłoszenia i nie jest później przeliczana.
 
 **Security model**:
@@ -133,16 +143,17 @@ Brak nowych zmiennych środowiskowych.
 - Odrzucenie zera jako stawki oraz wartości ułamkowej po przeliczeniu na grosze, weryfikuje **AC-2**.
 - Wycena `70 × 200` po zmianie stawki, zarówno w formularzu, jak i w `createContactBooking`, weryfikuje **AC-3**.
 - Brak ustawień lub błąd odczytu daje cenę domyślną, weryfikuje **AC-7**.
+- Przekroczenie progu pola dolicza stałą dopłatę, a brak szerokości jej nie dolicza, weryfikuje **AC-8** i **AC-9**.
 - Wymiary 19 cm i 301 cm są odrzucane, a wynik prawidłowy zaokrągla się do 10 zł, weryfikuje **AC-4** i **AC-5**.
 - Zamówienie z zapisaną ceną pozostaje niezmienione po zmianie konfiguracji, weryfikuje **AC-6**.
 
 ## Build plan
 
-1. Dodać migrację dwóch pól ceny do `site_settings`, z wartościami domyślnymi i ograniczeniami bazy, spełnia **AC-1**, **AC-2** i **AC-7**.
+1. Dodać migrację czterech pól ceny do `site_settings`, z wartościami domyślnymi i ograniczeniami bazy, spełnia **AC-1**, **AC-2**, **AC-7** i **AC-8**.
 2. Rozszerzyć wspólną funkcję wyceny o konfigurację, wartości domyślne i walidację, spełnia **AC-3**, **AC-4**, **AC-5** i **AC-7**.
 3. Podłączyć odczyt ustawień do strony wyboru, formularza klienta i serwerowego zapisu zgłoszenia, spełnia **AC-3**, **AC-6** i **AC-7**.
 4. Dodać pola oraz server action w panelu admina, unieważnienie cache i komunikaty błędów, spełnia **AC-1**, **AC-2** i **AC-3**.
-5. Dodać testy obliczeń, odczytu domyślnego, walidacji zapisu i zachowania istniejącej ceny, spełnia **AC-2**, **AC-4**, **AC-5**, **AC-6** i **AC-7**.
+5. Dodać testy obliczeń, odczytu domyślnego, walidacji zapisu, dopłaty wielkogabarytowej i zachowania istniejącej ceny, spełnia **AC-2**, **AC-4**, **AC-5**, **AC-6**, **AC-7**, **AC-8** i **AC-9**.
 
 ## Consequences
 

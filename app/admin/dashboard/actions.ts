@@ -7,6 +7,8 @@ import {
 } from "@/lib/booking-date";
 import {
   MIN_CUSTOM_RUG_BASE_PRICE_CENTS,
+  MIN_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS,
+  MIN_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2,
   MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM,
 } from "@/lib/custom-rug-price";
 import { createRugDesign } from "@/lib/openai-rug-design";
@@ -139,12 +141,18 @@ export async function toggleMaintenanceMode(shouldEnable: boolean) {
 export async function updateCustomRugPricing(
   basePriceCents: number,
   rateCentsPerHeightCm: number,
+  largeAreaThresholdCm2: number,
+  largeAreaSurchargeCents: number,
 ) {
   if (
     !Number.isInteger(basePriceCents) ||
     basePriceCents < MIN_CUSTOM_RUG_BASE_PRICE_CENTS ||
     !Number.isInteger(rateCentsPerHeightCm) ||
-    rateCentsPerHeightCm < MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM
+    rateCentsPerHeightCm < MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM ||
+    !Number.isInteger(largeAreaThresholdCm2) ||
+    largeAreaThresholdCm2 < MIN_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2 ||
+    !Number.isInteger(largeAreaSurchargeCents) ||
+    largeAreaSurchargeCents < MIN_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS
   ) {
     return {
       success: false,
@@ -165,6 +173,8 @@ export async function updateCustomRugPricing(
         id: "global",
         custom_rug_base_price_cents: basePriceCents,
         custom_rug_rate_cents_per_height_cm: rateCentsPerHeightCm,
+        custom_rug_large_area_threshold_cm2: largeAreaThresholdCm2,
+        custom_rug_large_area_surcharge_cents: largeAreaSurchargeCents,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" },
@@ -185,6 +195,8 @@ export async function updateCustomRugPricing(
     success: true,
     basePriceCents,
     rateCentsPerHeightCm,
+    largeAreaThresholdCm2,
+    largeAreaSurchargeCents,
   };
 }
 

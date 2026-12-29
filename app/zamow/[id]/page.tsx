@@ -225,7 +225,7 @@ export default function ProductPage({
         supabase
           .from("site_settings")
           .select(
-            "booking_lead_days, custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm",
+            "booking_lead_days, custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm, custom_rug_large_area_threshold_cm2, custom_rug_large_area_surcharge_cents",
           )
           .eq("id", "global")
           .maybeSingle(),
@@ -260,6 +260,8 @@ export default function ProductPage({
         normalizeCustomRugPricing(
           settingsRow?.custom_rug_base_price_cents,
           settingsRow?.custom_rug_rate_cents_per_height_cm,
+          settingsRow?.custom_rug_large_area_threshold_cm2,
+          settingsRow?.custom_rug_large_area_surcharge_cents,
         ),
       );
       setRugType(selectedRugType);

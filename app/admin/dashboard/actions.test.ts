@@ -113,7 +113,7 @@ describe("updateCustomRugPricing", () => {
   });
 
   it("rejects an invalid rate before accessing the database", async () => {
-    await expect(updateCustomRugPricing(24900, 0)).resolves.toEqual({
+    await expect(updateCustomRugPricing(24900, 0, 20000, 30000)).resolves.toEqual({
       success: false,
       message: "Podaj prawidłową opłatę bazową i stawkę za centymetr.",
     });
@@ -125,16 +125,20 @@ describe("updateCustomRugPricing", () => {
     const from = vi.fn().mockReturnValue({ upsert });
     getAuthorizedAdminClientMock.mockResolvedValue({ from } as never);
 
-    await expect(updateCustomRugPricing(30000, 600)).resolves.toEqual({
+    await expect(updateCustomRugPricing(30000, 600, 20000, 30000)).resolves.toEqual({
       success: true,
       basePriceCents: 30000,
       rateCentsPerHeightCm: 600,
+      largeAreaThresholdCm2: 20000,
+      largeAreaSurchargeCents: 30000,
     });
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "global",
         custom_rug_base_price_cents: 30000,
         custom_rug_rate_cents_per_height_cm: 600,
+        custom_rug_large_area_threshold_cm2: 20000,
+        custom_rug_large_area_surcharge_cents: 30000,
       }),
       { onConflict: "id" },
     );
@@ -143,7 +147,7 @@ describe("updateCustomRugPricing", () => {
   it("requires an authorized administrator", async () => {
     getAuthorizedAdminClientMock.mockResolvedValue(null);
 
-    await expect(updateCustomRugPricing(30000, 600)).resolves.toEqual({
+    await expect(updateCustomRugPricing(30000, 600, 20000, 30000)).resolves.toEqual({
       success: false,
       message: "Sesja administratora wygasła.",
     });

@@ -32,6 +32,8 @@ import {
 } from "lucide-react";
 import {
   MIN_CUSTOM_RUG_BASE_PRICE_CENTS,
+  MIN_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS,
+  MIN_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2,
   MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM,
   type CustomRugPricing,
 } from "@/lib/custom-rug-price";
@@ -157,6 +159,18 @@ const parsePricingInput = (value: string) => {
   return Number.isSafeInteger(cents) ? cents : null;
 };
 
+const formatAreaInput = (areaCm2: number) => (areaCm2 / 10000).toFixed(2);
+
+const parseAreaInput = (value: string) => {
+  const normalized = value.trim().replace(",", ".");
+
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
+
+  const areaCm2 = Math.round(Number(normalized) * 10000);
+
+  return Number.isSafeInteger(areaCm2) ? areaCm2 : null;
+};
+
 const formatPrice = (priceCents: number | null) => {
   if (priceCents == null) return "Brak ceny";
 
@@ -244,6 +258,10 @@ export default function AdminDashboardClient({
   const [customRugRateInput, setCustomRugRateInput] = useState(
     formatPricingInput(initialCustomRugPricing.rateCentsPerHeightCm),
   );
+  const [customRugLargeAreaThresholdInput, setCustomRugLargeAreaThresholdInput] =
+    useState(formatAreaInput(initialCustomRugPricing.largeAreaThresholdCm2));
+  const [customRugLargeAreaSurchargeInput, setCustomRugLargeAreaSurchargeInput] =
+    useState(formatPricingInput(initialCustomRugPricing.largeAreaSurchargeCents));
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [actionMessage, setActionMessage] = useState<string>();
@@ -535,15 +553,25 @@ export default function AdminDashboardClient({
   const handleSaveCustomRugPricing = () => {
     const basePriceCents = parsePricingInput(customRugBasePriceInput);
     const rateCentsPerHeightCm = parsePricingInput(customRugRateInput);
+    const largeAreaThresholdCm2 = parseAreaInput(
+      customRugLargeAreaThresholdInput,
+    );
+    const largeAreaSurchargeCents = parsePricingInput(
+      customRugLargeAreaSurchargeInput,
+    );
 
     if (
       basePriceCents == null ||
       rateCentsPerHeightCm == null ||
+      largeAreaThresholdCm2 == null ||
+      largeAreaSurchargeCents == null ||
       basePriceCents < MIN_CUSTOM_RUG_BASE_PRICE_CENTS ||
-      rateCentsPerHeightCm < MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM
+      rateCentsPerHeightCm < MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM ||
+      largeAreaThresholdCm2 < MIN_CUSTOM_RUG_LARGE_AREA_THRESHOLD_CM2 ||
+      largeAreaSurchargeCents < MIN_CUSTOM_RUG_LARGE_AREA_SURCHARGE_CENTS
     ) {
       setActionMessage(
-        "Podaj opłatę bazową od 0 zł oraz stawkę większą od 0 zł za centymetr.",
+        "Podaj prawidłową opłatę, stawkę, próg pola i dopłatę.",
       );
       return;
     }
@@ -554,6 +582,8 @@ export default function AdminDashboardClient({
       const result = await updateCustomRugPricing(
         basePriceCents,
         rateCentsPerHeightCm,
+        largeAreaThresholdCm2,
+        largeAreaSurchargeCents,
       );
 
       if (!result.success) {
@@ -563,6 +593,10 @@ export default function AdminDashboardClient({
 
       setCustomRugBasePriceInput(formatPricingInput(basePriceCents));
       setCustomRugRateInput(formatPricingInput(rateCentsPerHeightCm));
+      setCustomRugLargeAreaThresholdInput(formatAreaInput(largeAreaThresholdCm2));
+      setCustomRugLargeAreaSurchargeInput(
+        formatPricingInput(largeAreaSurchargeCents),
+      );
       setActionMessage("Wzór ceny własnego dywanu został zapisany.");
     });
   };
@@ -743,8 +777,9 @@ export default function AdminDashboardClient({
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--ruggy-body)]">
                 Cena to opłata bazowa plus stawka za wysokość, powiększona
-                proporcjonalnie do podanej szerokości. Zmiana dotyczy nowych
-                zgłoszeń.
+                proporcjonalnie do podanej szerokości. Po przekroczeniu progu
+                pola dochodzi jednorazowa dopłata gabarytowa. Zmiana dotyczy
+                nowych zgłoszeń.
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -784,6 +819,50 @@ export default function AdminDashboardClient({
                     onChange={(event) => setCustomRugRateInput(event.target.value)}
                     className="h-11 w-32 rounded-xl border-2 border-[var(--ruggy-border-strong)] bg-[var(--ruggy-canvas)] px-3 pe-9 text-center font-black text-[var(--ruggy-ink)] outline-none focus:border-[var(--ruggy-blue)]"
                     aria-label="Stawka za centymetr wysokości w złotych"
+                  />
+                  <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm font-bold text-[var(--ruggy-muted)]">
+                    zł
+                  </span>
+                </span>
+              </label>
+              <label className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-[0.1em] text-[var(--ruggy-muted)]">
+                  Próg pola
+                </span>
+                <span className="relative block">
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={customRugLargeAreaThresholdInput}
+                    onChange={(event) =>
+                      setCustomRugLargeAreaThresholdInput(event.target.value)
+                    }
+                    className="h-11 w-32 rounded-xl border-2 border-[var(--ruggy-border-strong)] bg-[var(--ruggy-canvas)] px-3 pe-12 text-center font-black text-[var(--ruggy-ink)] outline-none focus:border-[var(--ruggy-blue)]"
+                    aria-label="Próg pola dywanu w metrach kwadratowych"
+                  />
+                  <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm font-bold text-[var(--ruggy-muted)]">
+                    m²
+                  </span>
+                </span>
+              </label>
+              <label className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-[0.1em] text-[var(--ruggy-muted)]">
+                  Dopłata gabarytowa
+                </span>
+                <span className="relative block">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={customRugLargeAreaSurchargeInput}
+                    onChange={(event) =>
+                      setCustomRugLargeAreaSurchargeInput(event.target.value)
+                    }
+                    className="h-11 w-32 rounded-xl border-2 border-[var(--ruggy-border-strong)] bg-[var(--ruggy-canvas)] px-3 pe-9 text-center font-black text-[var(--ruggy-ink)] outline-none focus:border-[var(--ruggy-blue)]"
+                    aria-label="Dopłata za format wielkogabarytowy w złotych"
                   />
                   <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm font-bold text-[var(--ruggy-muted)]">
                     zł

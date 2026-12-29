@@ -89,7 +89,7 @@ async function readSiteSettings(
   const { data, error } = await supabase
     .from("site_settings")
     .select(
-      "booking_lead_days, custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm",
+      "booking_lead_days, custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm, custom_rug_large_area_threshold_cm2, custom_rug_large_area_surcharge_cents",
     )
     .eq("id", "global")
     .maybeSingle();
@@ -107,6 +107,8 @@ async function readSiteSettings(
     customRugPricing: normalizeCustomRugPricing(
       data?.custom_rug_base_price_cents,
       data?.custom_rug_rate_cents_per_height_cm,
+      data?.custom_rug_large_area_threshold_cm2,
+      data?.custom_rug_large_area_surcharge_cents,
     ),
   };
 }
