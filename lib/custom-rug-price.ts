@@ -1,12 +1,50 @@
-export const CUSTOM_RUG_MIN_PRICE_CENTS = 24900;
-export const CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM = 420;
+export const DEFAULT_CUSTOM_RUG_BASE_PRICE_CENTS = 24900;
+export const DEFAULT_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM = 420;
 export const CUSTOM_RUG_BASE_WIDTH_CM = 100;
 export const CUSTOM_RUG_MIN_DIMENSION_CM = 20;
 export const CUSTOM_RUG_MAX_DIMENSION_CM = 300;
+export const MIN_CUSTOM_RUG_BASE_PRICE_CENTS = 0;
+export const MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM = 1;
+
+export type CustomRugPricing = {
+  basePriceCents: number;
+  rateCentsPerHeightCm: number;
+};
+
+export const DEFAULT_CUSTOM_RUG_PRICING: CustomRugPricing = {
+  basePriceCents: DEFAULT_CUSTOM_RUG_BASE_PRICE_CENTS,
+  rateCentsPerHeightCm: DEFAULT_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM,
+};
+
+export function normalizeCustomRugPricing(
+  basePriceCents: unknown,
+  rateCentsPerHeightCm: unknown,
+): CustomRugPricing {
+  const base =
+    basePriceCents == null
+      ? Number.NaN
+      : typeof basePriceCents === "number"
+        ? basePriceCents
+        : Number(basePriceCents);
+  const rate =
+    rateCentsPerHeightCm == null
+      ? Number.NaN
+      : typeof rateCentsPerHeightCm === "number"
+        ? rateCentsPerHeightCm
+        : Number(rateCentsPerHeightCm);
+
+  return Number.isInteger(base) &&
+    base >= MIN_CUSTOM_RUG_BASE_PRICE_CENTS &&
+    Number.isInteger(rate) &&
+    rate >= MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM
+    ? { basePriceCents: base, rateCentsPerHeightCm: rate }
+    : DEFAULT_CUSTOM_RUG_PRICING;
+}
 
 export function calculateCustomRugPriceCents(
   heightCm: number | null | undefined,
   widthCm: number | null | undefined = null,
+  pricing: CustomRugPricing = DEFAULT_CUSTOM_RUG_PRICING,
 ) {
   if (
     !Number.isFinite(heightCm) ||
@@ -27,12 +65,12 @@ export function calculateCustomRugPriceCents(
   }
 
   const rawPriceCents =
-    CUSTOM_RUG_MIN_PRICE_CENTS +
+    pricing.basePriceCents +
     (widthCm == null
-      ? heightCm * CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM
+      ? heightCm * pricing.rateCentsPerHeightCm
       : (widthCm / CUSTOM_RUG_BASE_WIDTH_CM) *
         heightCm *
-        CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM);
+        pricing.rateCentsPerHeightCm);
 
   return Math.ceil(rawPriceCents / 1000) * 1000;
 }

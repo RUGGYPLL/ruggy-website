@@ -31,6 +31,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  MIN_CUSTOM_RUG_BASE_PRICE_CENTS,
+  MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM,
+  type CustomRugPricing,
+} from "@/lib/custom-rug-price";
+import {
   type ReactNode,
   useEffect,
   useMemo,
@@ -45,6 +50,7 @@ import {
   toggleBlockedDate,
   toggleMaintenanceMode,
   updateBookingLeadDays,
+  updateCustomRugPricing,
   updateBookingStatus,
 } from "./actions";
 import { formatCustomRugPriceRange } from "@/lib/custom-rug-price";
@@ -139,6 +145,18 @@ const formatDateTime = (value: string | null) => {
   }).format(new Date(value));
 };
 
+const formatPricingInput = (cents: number) => (cents / 100).toFixed(2);
+
+const parsePricingInput = (value: string) => {
+  const normalized = value.trim().replace(",", ".");
+
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
+
+  const cents = Math.round(Number(normalized) * 100);
+
+  return Number.isSafeInteger(cents) ? cents : null;
+};
+
 const formatPrice = (priceCents: number | null) => {
   if (priceCents == null) return "Brak ceny";
 
@@ -196,6 +214,7 @@ export default function AdminDashboardClient({
   todayDateKey,
   initialMaintenanceMode,
   initialBookingLeadDays,
+  initialCustomRugPricing,
 }: {
   initialBookings: AdminBooking[];
   initialBlockedDates: string[];
@@ -203,6 +222,7 @@ export default function AdminDashboardClient({
   todayDateKey: string;
   initialMaintenanceMode: boolean;
   initialBookingLeadDays: number;
+  initialCustomRugPricing: CustomRugPricing;
 }) {
   const [bookings, setBookings] = useState(initialBookings);
   const [blockedDates, setBlockedDates] = useState(initialBlockedDates);
@@ -217,6 +237,12 @@ export default function AdminDashboardClient({
   );
   const [bookingLeadDaysInput, setBookingLeadDaysInput] = useState(
     String(initialBookingLeadDays),
+  );
+  const [customRugBasePriceInput, setCustomRugBasePriceInput] = useState(
+    formatPricingInput(initialCustomRugPricing.basePriceCents),
+  );
+  const [customRugRateInput, setCustomRugRateInput] = useState(
+    formatPricingInput(initialCustomRugPricing.rateCentsPerHeightCm),
   );
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -506,6 +532,41 @@ export default function AdminDashboardClient({
     });
   };
 
+  const handleSaveCustomRugPricing = () => {
+    const basePriceCents = parsePricingInput(customRugBasePriceInput);
+    const rateCentsPerHeightCm = parsePricingInput(customRugRateInput);
+
+    if (
+      basePriceCents == null ||
+      rateCentsPerHeightCm == null ||
+      basePriceCents < MIN_CUSTOM_RUG_BASE_PRICE_CENTS ||
+      rateCentsPerHeightCm < MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM
+    ) {
+      setActionMessage(
+        "Podaj opłatę bazową od 0 zł oraz stawkę większą od 0 zł za centymetr.",
+      );
+      return;
+    }
+
+    setActionMessage(undefined);
+
+    startTransition(async () => {
+      const result = await updateCustomRugPricing(
+        basePriceCents,
+        rateCentsPerHeightCm,
+      );
+
+      if (!result.success) {
+        setActionMessage(result.message);
+        return;
+      }
+
+      setCustomRugBasePriceInput(formatPricingInput(basePriceCents));
+      setCustomRugRateInput(formatPricingInput(rateCentsPerHeightCm));
+      setActionMessage("Wzór ceny własnego dywanu został zapisany.");
+    });
+  };
+
   const clearCalendarHoverTimeout = () => {
     if (calendarHoverTimeout.current) {
       clearTimeout(calendarHoverTimeout.current);
@@ -668,6 +729,83 @@ export default function AdminDashboardClient({
               <Power size={16} aria-hidden="true" />
               {maintenanceMode ? "Włącz stronę" : "Włącz przerwę"}
             </button>
+          </div>
+        </section>
+
+        <section className="rounded-[2rem] border-2 border-[var(--ruggy-border-strong)] bg-[var(--ruggy-surface)] p-5 shadow-[5px_5px_0_var(--ruggy-border)] sm:p-6">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-[var(--ruggy-blue)]">
+                Wycena własnych dywanów
+              </p>
+              <h2 className="mt-2 text-xl font-black text-[var(--ruggy-ink)]">
+                Zmień parametry wzoru ceny
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--ruggy-body)]">
+                Cena to opłata bazowa plus stawka za wysokość, powiększona
+                proporcjonalnie do podanej szerokości. Zmiana dotyczy nowych
+                zgłoszeń.
+              </p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <label className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-[0.1em] text-[var(--ruggy-muted)]">
+                  Opłata bazowa
+                </span>
+                <span className="relative block">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={customRugBasePriceInput}
+                    onChange={(event) =>
+                      setCustomRugBasePriceInput(event.target.value)
+                    }
+                    className="h-11 w-32 rounded-xl border-2 border-[var(--ruggy-border-strong)] bg-[var(--ruggy-canvas)] px-3 pe-9 text-center font-black text-[var(--ruggy-ink)] outline-none focus:border-[var(--ruggy-blue)]"
+                    aria-label="Opłata bazowa za własny dywan w złotych"
+                  />
+                  <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm font-bold text-[var(--ruggy-muted)]">
+                    zł
+                  </span>
+                </span>
+              </label>
+              <label className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-[0.1em] text-[var(--ruggy-muted)]">
+                  Stawka za cm
+                </span>
+                <span className="relative block">
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={customRugRateInput}
+                    onChange={(event) => setCustomRugRateInput(event.target.value)}
+                    className="h-11 w-32 rounded-xl border-2 border-[var(--ruggy-border-strong)] bg-[var(--ruggy-canvas)] px-3 pe-9 text-center font-black text-[var(--ruggy-ink)] outline-none focus:border-[var(--ruggy-blue)]"
+                    aria-label="Stawka za centymetr wysokości w złotych"
+                  />
+                  <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm font-bold text-[var(--ruggy-muted)]">
+                    zł
+                  </span>
+                </span>
+              </label>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleSaveCustomRugPricing}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--ruggy-blue)] px-4 text-sm font-black text-white transition-transform hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
+              >
+                {isPending ? (
+                  <LoaderCircle
+                    size={16}
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                Zapisz wzór
+              </button>
+            </div>
           </div>
         </section>
 

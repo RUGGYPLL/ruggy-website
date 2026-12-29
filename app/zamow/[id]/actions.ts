@@ -8,7 +8,9 @@ import {
 } from "@/lib/booking-date";
 import {
   calculateCustomRugPriceCents,
+  DEFAULT_CUSTOM_RUG_PRICING,
   formatCustomRugSizeLabel,
+  normalizeCustomRugPricing,
 } from "@/lib/custom-rug-price";
 import {
   hasActiveRugVariants,
@@ -81,21 +83,32 @@ async function validateBookingDate(
     : null;
 }
 
-async function readBookingLeadDays(
+async function readSiteSettings(
   supabase: ReturnType<typeof createAdminClient>,
 ) {
   const { data, error } = await supabase
     .from("site_settings")
-    .select("booking_lead_days")
+    .select(
+      "booking_lead_days, custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm",
+    )
     .eq("id", "global")
     .maybeSingle();
 
   if (error) {
     console.error("Nie udało się pobrać ustawień terminów:", error);
-    return BOOKING_LEAD_DAYS;
+    return {
+      bookingLeadDays: BOOKING_LEAD_DAYS,
+      customRugPricing: DEFAULT_CUSTOM_RUG_PRICING,
+    };
   }
 
-  return normalizeBookingLeadDays(data?.booking_lead_days);
+  return {
+    bookingLeadDays: normalizeBookingLeadDays(data?.booking_lead_days),
+    customRugPricing: normalizeCustomRugPricing(
+      data?.custom_rug_base_price_cents,
+      data?.custom_rug_rate_cents_per_height_cm,
+    ),
+  };
 }
 
 export async function uploadReferenceImage(file: File) {
@@ -177,7 +190,7 @@ export async function createCheckoutSession(input: unknown) {
   }
 
   const supabase = createAdminClient();
-  const bookingLeadDays = await readBookingLeadDays(supabase);
+  const { bookingLeadDays } = await readSiteSettings(supabase);
   const dateError = await validateBookingDate(
     supabase,
     booking.pickupDate,
@@ -407,7 +420,7 @@ export async function createContactBooking(input: unknown) {
   }
 
   const supabase = createAdminClient();
-  const bookingLeadDays = await readBookingLeadDays(supabase);
+  const { bookingLeadDays, customRugPricing } = await readSiteSettings(supabase);
   const dateError = await validateBookingDate(
     supabase,
     booking.pickupDate,
@@ -470,6 +483,7 @@ export async function createContactBooking(input: unknown) {
   const estimatedPriceCents = calculateCustomRugPriceCents(
     booking.customHeightCm,
     booking.customWidthCm,
+    customRugPricing,
   );
 
   if (estimatedPriceCents == null) {

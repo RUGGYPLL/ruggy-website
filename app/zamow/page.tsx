@@ -1,5 +1,5 @@
 import { createPublicClient } from "@/lib/supabase/public";
-import { CUSTOM_RUG_MIN_PRICE_CENTS } from "@/lib/custom-rug-price";
+import { normalizeCustomRugPricing } from "@/lib/custom-rug-price";
 import { hasActiveRugVariants, usesDirectCheckout } from "@/lib/rug-order-mode";
 import {
   mapRugPhotos,
@@ -45,7 +45,11 @@ export const revalidate = 300;
 
 export default async function ZamowPage() {
   const supabase = createPublicClient();
-  const [{ data: rugTypes, error }, { data: photoRows }] = await Promise.all([
+  const [
+    { data: rugTypes, error },
+    { data: photoRows },
+    { data: settingsRow },
+  ] = await Promise.all([
     supabase
       .from("rug_types")
       .select(
@@ -58,7 +62,17 @@ export default async function ZamowPage() {
     supabase
       .from("rug_photos")
       .select("id, rug_type_id, storage_path, is_cover, display_order"),
+    supabase
+      .from("site_settings")
+      .select("custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm")
+      .eq("id", "global")
+      .maybeSingle(),
   ]);
+
+  const customRugPricing = normalizeCustomRugPricing(
+    settingsRow?.custom_rug_base_price_cents,
+    settingsRow?.custom_rug_rate_cents_per_height_cm,
+  );
 
   const photosByTypeId = new Map<number, RugPhotoRow[]>();
 
@@ -129,7 +143,7 @@ export default async function ZamowPage() {
                     fromPriceCents={
                       isCheckout
                         ? minActivePriceCents(rug.rug_sizes, rug.rug_variants)
-                        : CUSTOM_RUG_MIN_PRICE_CENTS
+                        : customRugPricing.basePriceCents
                     }
                   />
                 </li>

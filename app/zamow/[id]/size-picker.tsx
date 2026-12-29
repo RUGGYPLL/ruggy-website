@@ -8,6 +8,7 @@ import {
   calculateCustomRugPriceCents,
   CUSTOM_RUG_MAX_DIMENSION_CM,
   CUSTOM_RUG_MIN_DIMENSION_CM,
+  type CustomRugPricing,
   formatCustomRugPriceRange,
 } from "@/lib/custom-rug-price";
 import {
@@ -51,6 +52,7 @@ type SizeData = {
 type SizePickerProps = {
   id: string;
   booking: Booking;
+  customRugPricing: CustomRugPricing;
   setBooking: Dispatch<SetStateAction<Booking>>;
   fieldErrors?: FieldErrors;
   onSelectionResolved?: Dispatch<SetStateAction<ResolvedSelection>>;
@@ -90,6 +92,7 @@ const findPopularSize = (
 export const SizePicker = ({
   id,
   booking,
+  customRugPricing,
   setBooking,
   fieldErrors = {},
   onSelectionResolved,
@@ -206,6 +209,7 @@ export const SizePicker = ({
   const customPriceCents = calculateCustomRugPriceCents(
     booking.customHeightCm,
     booking.customWidthCm,
+    customRugPricing,
   );
 
   // Report the resolved selection (real size label/price + chosen subrodzaj) up

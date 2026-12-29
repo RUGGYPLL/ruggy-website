@@ -4,6 +4,7 @@ import {
   getPolandDateKey,
   normalizeBookingLeadDays,
 } from "@/lib/booking-date";
+import { normalizeCustomRugPricing } from "@/lib/custom-rug-price";
 import { redirect } from "next/navigation";
 import {
   AI_RUG_PREVIEWS_FOLDER,
@@ -81,7 +82,9 @@ export default async function AdminDashboardPage({
       .list(AI_RUG_PREVIEWS_FOLDER, { limit: 1000 }),
     supabase
       .from("site_settings")
-      .select("maintenance_mode, booking_lead_days")
+      .select(
+        "maintenance_mode, booking_lead_days, custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm",
+      )
       .eq("id", "global")
       .maybeSingle(),
   ]);
@@ -188,6 +191,10 @@ export default async function AdminDashboardPage({
         initialMaintenanceMode={settingsRow?.maintenance_mode === true}
         initialBookingLeadDays={normalizeBookingLeadDays(
           settingsRow?.booking_lead_days,
+        )}
+        initialCustomRugPricing={normalizeCustomRugPricing(
+          settingsRow?.custom_rug_base_price_cents,
+          settingsRow?.custom_rug_rate_cents_per_height_cm,
         )}
       />
     </AdminShell>

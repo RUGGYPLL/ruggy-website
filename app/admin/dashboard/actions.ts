@@ -5,6 +5,10 @@ import {
   MAX_BOOKING_LEAD_DAYS,
   MIN_BOOKING_LEAD_DAYS,
 } from "@/lib/booking-date";
+import {
+  MIN_CUSTOM_RUG_BASE_PRICE_CENTS,
+  MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM,
+} from "@/lib/custom-rug-price";
 import { createRugDesign } from "@/lib/openai-rug-design";
 import {
   getAiRugPreviewPath,
@@ -130,6 +134,58 @@ export async function toggleMaintenanceMode(shouldEnable: boolean) {
 
   revalidatePath("/admin/dashboard");
   return { success: true };
+}
+
+export async function updateCustomRugPricing(
+  basePriceCents: number,
+  rateCentsPerHeightCm: number,
+) {
+  if (
+    !Number.isInteger(basePriceCents) ||
+    basePriceCents < MIN_CUSTOM_RUG_BASE_PRICE_CENTS ||
+    !Number.isInteger(rateCentsPerHeightCm) ||
+    rateCentsPerHeightCm < MIN_CUSTOM_RUG_RATE_CENTS_PER_HEIGHT_CM
+  ) {
+    return {
+      success: false,
+      message: "Podaj prawidłową opłatę bazową i stawkę za centymetr.",
+    };
+  }
+
+  const supabase = await getAdminClient();
+
+  if (!supabase) {
+    return { success: false, message: "Sesja administratora wygasła." };
+  }
+
+  const { error } = await supabase
+    .from("site_settings")
+    .upsert(
+      {
+        id: "global",
+        custom_rug_base_price_cents: basePriceCents,
+        custom_rug_rate_cents_per_height_cm: rateCentsPerHeightCm,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+
+  if (error) {
+    console.error("Nie udało się zmienić wzoru ceny własnego dywanu:", error);
+    return {
+      success: false,
+      message: "Nie udało się zapisać wzoru ceny własnego dywanu.",
+    };
+  }
+
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/zamow");
+  revalidatePath("/zamow/[id]", "page");
+  return {
+    success: true,
+    basePriceCents,
+    rateCentsPerHeightCm,
+  };
 }
 
 export async function updateBookingLeadDays(days: number) {

@@ -11,7 +11,11 @@ vi.mock("next/cache", () => ({
 }));
 
 import { getAuthorizedAdminClient } from "@/lib/auth/server-admin";
-import { toggleMaintenanceMode, updateBookingLeadDays } from "./actions";
+import {
+  toggleMaintenanceMode,
+  updateBookingLeadDays,
+  updateCustomRugPricing,
+} from "./actions";
 
 const getAuthorizedAdminClientMock = vi.mocked(getAuthorizedAdminClient);
 
@@ -97,6 +101,49 @@ describe("updateBookingLeadDays", () => {
     getAuthorizedAdminClientMock.mockResolvedValue(null);
 
     await expect(updateBookingLeadDays(8)).resolves.toEqual({
+      success: false,
+      message: "Sesja administratora wygasła.",
+    });
+  });
+});
+
+describe("updateCustomRugPricing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("rejects an invalid rate before accessing the database", async () => {
+    await expect(updateCustomRugPricing(24900, 0)).resolves.toEqual({
+      success: false,
+      message: "Podaj prawidłową opłatę bazową i stawkę za centymetr.",
+    });
+    expect(getAuthorizedAdminClientMock).not.toHaveBeenCalled();
+  });
+
+  it("persists both pricing parameters for an authorized administrator", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn().mockReturnValue({ upsert });
+    getAuthorizedAdminClientMock.mockResolvedValue({ from } as never);
+
+    await expect(updateCustomRugPricing(30000, 600)).resolves.toEqual({
+      success: true,
+      basePriceCents: 30000,
+      rateCentsPerHeightCm: 600,
+    });
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "global",
+        custom_rug_base_price_cents: 30000,
+        custom_rug_rate_cents_per_height_cm: 600,
+      }),
+      { onConflict: "id" },
+    );
+  });
+
+  it("requires an authorized administrator", async () => {
+    getAuthorizedAdminClientMock.mockResolvedValue(null);
+
+    await expect(updateCustomRugPricing(30000, 600)).resolves.toEqual({
       success: false,
       message: "Sesja administratora wygasła.",
     });

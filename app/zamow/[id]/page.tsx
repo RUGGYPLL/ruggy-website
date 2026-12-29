@@ -12,13 +12,16 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import {
   BOOKING_LEAD_DAYS,
-  formatLocalDateKey,
   normalizeBookingLeadDays,
+  formatLocalDateKey,
 } from "@/lib/booking-date";
 import {
   calculateCustomRugPriceCents,
+  DEFAULT_CUSTOM_RUG_PRICING,
   formatCustomRugPriceRange,
   formatPriceCents,
+  normalizeCustomRugPricing,
+  type CustomRugPricing,
 } from "@/lib/custom-rug-price";
 import {
   calculateDeliveryCostCents,
@@ -168,6 +171,9 @@ export default function ProductPage({
     variantParam && /^\d+$/.test(variantParam) ? Number(variantParam) : null;
   const [blockedDays, setBlockedDays] = useState<Date[]>([]);
   const [bookingLeadDays, setBookingLeadDays] = useState(BOOKING_LEAD_DAYS);
+  const [customRugPricing, setCustomRugPricing] = useState<CustomRugPricing>(
+    DEFAULT_CUSTOM_RUG_PRICING,
+  );
   const [rugType, setRugType] = useState<RugTypeSummary | null>(null);
   const [realizations, setRealizations] = useState<GalleryPhoto[]>([]);
   const [submitMessage, setSubmitMessage] = useState<string>();
@@ -218,7 +224,9 @@ export default function ProductPage({
         supabase.from("blocked_dates").select("date"),
         supabase
           .from("site_settings")
-          .select("booking_lead_days")
+          .select(
+            "booking_lead_days, custom_rug_base_price_cents, custom_rug_rate_cents_per_height_cm",
+          )
           .eq("id", "global")
           .maybeSingle(),
         supabase
@@ -248,6 +256,12 @@ export default function ProductPage({
 
       setBlockedDays(blockedDates?.map((item) => new Date(item.date)) ?? []);
       setBookingLeadDays(normalizeBookingLeadDays(settingsRow?.booking_lead_days));
+      setCustomRugPricing(
+        normalizeCustomRugPricing(
+          settingsRow?.custom_rug_base_price_cents,
+          settingsRow?.custom_rug_rate_cents_per_height_cm,
+        ),
+      );
       setRugType(selectedRugType);
 
       const parentPhotos = mapRugPhotos(
@@ -462,6 +476,7 @@ export default function ProductPage({
   const customPriceCents = calculateCustomRugPriceCents(
     booking.customHeightCm,
     booking.customWidthCm,
+    customRugPricing,
   );
   // Ready sizes have a firm price; a custom rug only has the estimate, which is
   // still what decides whether the order clears the free-delivery threshold.
@@ -627,6 +642,7 @@ export default function ProductPage({
               <SizePicker
                 id={id}
                 booking={booking}
+                customRugPricing={customRugPricing}
                 setBooking={setBooking}
                 fieldErrors={fieldErrors}
                 onSelectionResolved={setResolvedSelection}
